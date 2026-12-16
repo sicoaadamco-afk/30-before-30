@@ -1,0 +1,58 @@
+name: thirty_before_thirty
+description: "30 Before 30: a gentle, local-first personal goal tracker and journal."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  equatable: ^3.0.0
+  file_picker: ^13.6.3
+  fl_chart: ^1.3.2
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.3
+  flutter_local_notifications: ^23.2.0
+  flutter_timezone: ^5.1.1
+  get_it: ^9.3.0
+  go_router: ^18.2.1
+  image_picker: ^1.2.4
+  intl: ^0.20.3
+  material_ui: ^1.14.0
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  pdf: ^3.13.1
+  share_plus: ^13.3.1
+  shared_preferences: ^2.5.6
+  sqflite: ^2.4.7
+  sqflite_common_ffi: ^2.4.8
+  sqflite_common_ffi_web: ^1.3.2
+  supabase_flutter: ^2.18.5
+  timezone: ^0.11.2
+  uuid: ^4.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  bloc_test: ^10.0.2
+  mocktail: ^1.0.5
+flutter:
+  uses-material-design: true
+
+  fonts:
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora-Regular.ttf
+        - asset: assets/fonts/Lora-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Lora-Italic.ttf
+          style: italic
+    - family: NunitoSans
+      fonts:
+        - asset: assets/fonts/NunitoSans-Regular.ttf
+        - asset: assets/fonts/NunitoSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NunitoSans-Bold.ttf
+          weight: 700
