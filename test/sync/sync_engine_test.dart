@@ -23,11 +23,14 @@ class FakeCloud {
 
 /// What one device sees: writes reach the other devices' watchers.
 class FakeDeviceStore implements CloudStore {
-  FakeDeviceStore(this.cloud) {
+  FakeDeviceStore(this.cloud, {this.identity = 'fake'}) {
     cloud.devices.add(this);
   }
   final FakeCloud cloud;
   final Map<String, List<void Function(List<CloudChange>)>> watchers = {};
+
+  @override
+  final String identity;
 
   void _broadcast(String collection, CloudChange change) {
     for (final d in cloud.devices) {
@@ -40,8 +43,8 @@ class FakeDeviceStore implements CloudStore {
 
   @override
   Future<List<CloudDoc>> list(String collection) async => [
-        for (final e in (cloud.collections[collection] ?? {}).entries) CloudDoc(e.key, Map.of(e.value)),
-      ];
+    for (final e in (cloud.collections[collection] ?? {}).entries) CloudDoc(e.key, Map.of(e.value)),
+  ];
 
   @override
   Future<void> put(String collection, String id, Map<String, Object?> data) async {
@@ -110,7 +113,8 @@ void main() {
     await phone.engine.start();
     await phone.goals.saveGoal(goal('g1', 'Climb Mt. Pulag'));
     await phone.goals.saveMilestone(
-        Milestone(id: 'm1', goalId: 'g1', title: 'Book the permit', createdAt: now, updatedAt: now));
+      Milestone(id: 'm1', goalId: 'g1', title: 'Book the permit', createdAt: now, updatedAt: now),
+    );
     await phone.engine.flush();
 
     final tablet = await Device.open(cloud);
@@ -156,7 +160,11 @@ void main() {
     await phone.engine.flush();
 
     final reopened = SyncEngine(
-        database: tablet.db, settings: tablet.settings, images: tablet.images, store: FakeDeviceStore(cloud));
+      database: tablet.db,
+      settings: tablet.settings,
+      images: tablet.images,
+      store: FakeDeviceStore(cloud),
+    );
     await reopened.start();
     expect((await tablet.goals.getGoals()).map((g) => g.title), containsAll(['Run a 10k', 'Visit Batanes']));
   });
@@ -191,5 +199,22 @@ void main() {
     await laptop.goals.saveGoal(goal('g2', 'Written while signed out'));
     await engine.flush();
     expect(cloud.collections['goals']!.keys, isNot(contains('g2')));
+  });
+
+  test('switching to another account on the same device sends everything there', () async {
+    final phone = await Device.open(cloud);
+    await phone.engine.start();
+    await phone.goals.saveGoal(goal('g1', 'Try surfing in La Union'));
+    await phone.engine.flush();
+
+    final otherCloud = FakeCloud();
+    final switched = SyncEngine(
+      database: phone.db,
+      settings: phone.settings,
+      images: phone.images,
+      store: FakeDeviceStore(otherCloud, identity: 'other-account'),
+    );
+    await switched.start();
+    expect(otherCloud.collections['goals']!.keys, contains('g1'));
   });
 }

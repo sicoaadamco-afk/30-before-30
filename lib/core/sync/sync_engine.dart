@@ -38,6 +38,22 @@ class SyncEngine {
   CloudStore? _store;
 
   final status = ValueNotifier(SyncStatus.off);
+
+  /// A short, readable reason for the last failure (shown in Settings).
+  String? lastError;
+
+  static String describeError(Object e) {
+    final text = e.toString();
+    if (text.contains('PGRST205') || text.contains('Could not find the table') || text.contains('does not exist')) {
+      return 'The "docs" table is missing in Supabase (step 2 of the setup guide).';
+    }
+    if (text.contains('row-level security') || text.contains('42501')) {
+      return 'Supabase refused the save: check the table policy from step 2 of the setup guide.';
+    }
+    if (text.contains('Invalid API key') || text.contains('401')) return 'Supabase did not accept the app key.';
+    return text.length > 160 ? '${text.substring(0, 160)}…' : text;
+  }
+
   final Map<String, Map<int, Map<String, Object?>>> _photoChunks = {};
   StreamSubscription<Set<DataScope>>? _busSub;
   Timer? _debounce;
@@ -115,9 +131,13 @@ class SyncEngine {
     final next = _queue.then((_) async {
       try {
         await task();
-        if (_store != null) status.value = SyncStatus.synced;
+        if (_store != null) {
+          lastError = null;
+          status.value = SyncStatus.synced;
+        }
       } catch (e) {
         debugPrint('sync: $e');
+        lastError = describeError(e);
         status.value = SyncStatus.error;
       }
     });
@@ -168,6 +188,13 @@ class SyncEngine {
   Future<void> _initialSync() async {
     final store = _store!;
     status.value = SyncStatus.syncing;
+    // Sync state belongs to one destination (service + account). When it
+    // changes, start fresh: the first sync then merges both sides.
+    final marker = (await _base('_store'))['identity'];
+    if (marker != store.identity) {
+      await _db.delete('sync_base');
+      await _setBase('_store', 'identity', store.identity);
+    }
     final remote = <String, Map<String, String>>{};
     for (final table in DbTables.all) {
       remote[table] = {

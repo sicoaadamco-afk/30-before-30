@@ -21,6 +21,10 @@ class CloudChange {
 /// Claude artifact this is the viewer's private artifact database; elsewhere
 /// there is none and the app stays fully local.
 abstract class CloudStore {
+  /// Identifies where data goes (which service, which account). When it
+  /// changes on a device, the sync starts fresh and merges.
+  String get identity;
+
   Future<List<CloudDoc>> list(String collection);
   Future<void> put(String collection, String id, Map<String, Object?> data);
   Future<void> remove(String collection, String id);

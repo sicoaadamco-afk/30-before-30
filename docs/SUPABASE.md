@@ -1,7 +1,7 @@
 # Optional: sign-in and sync for the website
 
 Without this, the website works fully, and each person's journal is saved in
-their own browser. With it, people can sign in with their email (no password)
+their own browser. With it, people can sign in with their email and a password
 and their phone, tablet and computer share one journal. Each person only
 ever sees their own entries.
 
@@ -36,18 +36,24 @@ create policy "Each person reads and writes only their own entries"
 alter publication supabase_realtime add table public.docs;
 ```
 
-## 3. Point sign-in links at the website
+## 3. Point emails at the website
 
-Leave the email templates as they are: the default "Magic link or OTP" email
-already carries a sign-in link, and editing templates needs your own email
-server (SMTP), which this app does not need.
+Sign-in uses email + password, so it works in any browser and in home-screen
+apps. Supabase still sends two kinds of email: "Confirm your signup" when
+someone creates an account, and "Reset password". Their links must lead back
+to the website:
 
 **Authentication > URL Configuration**: set **Site URL** to the website address
 (for example `https://yourname.github.io/30-before-30/`) and add the same
-address under **Redirect URLs**.
+address under **Redirect URLs**. If other apps share this Supabase project,
+list their addresses under Redirect URLs too.
 
-Tip: open the email on the same device and browser you asked for it from,
-then tap the link.
+Optional: to skip the confirmation email entirely, turn off **Confirm email**
+under **Authentication > Sign In / Providers > Email**.
+
+Sharing the project with other apps is fine: this app stores its rows in the
+`docs` table under collections that start with `t30/`, and each person only
+sees their own rows.
 
 ## 4. Connect the website
 

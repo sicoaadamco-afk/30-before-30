@@ -342,7 +342,9 @@ class _SyncTile extends StatelessWidget {
           return ListTile(
             leading: const Icon(Icons.devices_outlined),
             title: const Text('Use on all your devices'),
-            subtitle: const Text('Sign in with your email to keep your phone and tablet in step. Optional.'),
+            subtitle: const Text(
+              'Sign in with your email and a password to keep your phone and tablet in step. Optional.',
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _signIn(context, account),
           );
@@ -358,7 +360,7 @@ class _SyncTile extends StatelessWidget {
           SyncStatus.error => (
             Icons.cloud_off_outlined,
             'Could not save to your account just now',
-            'Your entries are safe on this device and will try again',
+            '${engine.lastError ?? 'Unknown problem'}\nYour entries are safe on this device. Tap to try again.',
           ),
           SyncStatus.off => (Icons.phone_android_outlined, 'Saved on this device', 'Entries live on this device only'),
         };
@@ -366,6 +368,7 @@ class _SyncTile extends StatelessWidget {
           leading: Icon(icon),
           title: Text(title),
           subtitle: Text(subtitle),
+          onTap: status == SyncStatus.error ? engine.flush : null,
           trailing: email == null
               ? null
               : TextButton(
@@ -386,30 +389,135 @@ class _SyncTile extends StatelessWidget {
   }
 
   Future<void> _signIn(BuildContext context, AccountService account) async {
-    final email = await AppFeedback.prompt(
-      context,
-      title: 'Your email',
-      label: 'name@example.com',
-      confirmLabel: 'Send link',
-    );
-    if (email == null || !email.contains('@') || !context.mounted) return;
-    try {
-      await account.sendSignIn(email);
-    } catch (_) {
-      if (context.mounted) AppFeedback.error(context, 'Could not send the email. Please try again.');
-      return;
-    }
-    if (!context.mounted) return;
-    await showDialog<void>(
+    final message = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Check your email'),
-        content: const Text(
-          'Open the email on this device, in this same browser, and tap the sign-in link. '
-          'You will come straight back here, signed in.',
+      builder: (_) => _SignInDialog(account: account),
+    );
+    if (message != null && context.mounted) AppFeedback.success(context, message);
+  }
+}
+
+/// Email + password sign-in. Works in any browser, including home-screen apps,
+/// because nothing depends on opening a link in the same browser.
+class _SignInDialog extends StatefulWidget {
+  const _SignInDialog({required this.account});
+  final AccountService account;
+
+  @override
+  State<_SignInDialog> createState() => _SignInDialogState();
+}
+
+class _SignInDialogState extends State<_SignInDialog> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _creating = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (!email.contains('@')) return setState(() => _error = 'Please enter your email.');
+    if (password.length < 6) return setState(() => _error = 'Please use a password with at least 6 characters.');
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_creating) {
+        final signedIn = await widget.account.createAccount(email, password);
+        if (!mounted) return;
+        Navigator.pop(
+          context,
+          signedIn
+              ? 'Account created. Your journal now follows you.'
+              : 'Almost there: open the email we sent to confirm, then sign in here with your password.',
+        );
+      } else {
+        await widget.account.signInWithPassword(email, password);
+        if (mounted) Navigator.pop(context, 'Signed in. Your journal now follows you.');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = AccountService.describe(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _forgot() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) return setState(() => _error = 'Type your email first.');
+    try {
+      await widget.account.resetPassword(email);
+      if (mounted) setState(() => _error = 'We emailed you a link to set a new password.');
+    } catch (e) {
+      if (mounted) setState(() => _error = AccountService.describe(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(_creating ? 'Create your account' : 'Sign in'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Use the same email and password on your phone, tablet and computer to see one journal everywhere.',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              decoration: const InputDecoration(labelText: 'Email'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              autofillHints: [_creating ? AutofillHints.newPassword : AutofillHints.password],
+              decoration: const InputDecoration(labelText: 'Password (6+ characters)'),
+              onSubmitted: (_) => _busy ? null : _submit(),
+            ),
+            if (_error != null) ...[const SizedBox(height: 12), Text(_error!, style: TextStyle(color: scheme.error))],
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton(
+                  onPressed: _busy ? null : () => setState(() => _creating = !_creating),
+                  child: Text(_creating ? 'I already have an account' : 'New here? Create an account'),
+                ),
+                if (!_creating) TextButton(onPressed: _busy ? null : _forgot, child: const Text('Forgot password?')),
+              ],
+            ),
+          ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
       ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: _busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : Text(_creating ? 'Create account' : 'Sign in'),
+        ),
+      ],
     );
   }
 }

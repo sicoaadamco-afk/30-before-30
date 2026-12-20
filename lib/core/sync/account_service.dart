@@ -43,10 +43,43 @@ class AccountService {
   }
 
   /// Emails a sign-in link. Creates the account on first use.
-  Future<void> sendSignIn(String email) => _client.auth.signInWithOtp(
-    email: email.trim(),
-    emailRedirectTo: kIsWeb ? Uri.base.replace(fragment: '', query: '').toString() : null,
-  );
+  Future<void> sendSignIn(String email) =>
+      _client.auth.signInWithOtp(email: email.trim(), emailRedirectTo: kIsWeb ? _siteAddress : null);
+
+  /// Creates an account with email and password. Returns true when the
+  /// person is signed in straight away, false when Supabase first asks them
+  /// to confirm their email (the link in that email works in any browser).
+  Future<bool> createAccount(String email, String password) async {
+    final res = await _client.auth.signUp(
+      email: email.trim(),
+      password: password,
+      emailRedirectTo: kIsWeb ? _siteAddress : null,
+    );
+    return res.session != null;
+  }
+
+  Future<void> signInWithPassword(String email, String password) =>
+      _client.auth.signInWithPassword(email: email.trim(), password: password);
+
+  Future<void> resetPassword(String email) =>
+      _client.auth.resetPasswordForEmail(email.trim(), redirectTo: kIsWeb ? _siteAddress : null);
+
+  String get _siteAddress => Uri.base.replace(fragment: '', query: '').toString().replaceAll(RegExp(r'[?#]+$'), '');
+
+  /// A friendly message for a failed sign-in.
+  static String describe(Object e) {
+    final text = e is AuthException ? e.message : e.toString();
+    final lower = text.toLowerCase();
+    if (lower.contains('invalid login credentials')) return 'That email and password do not match.';
+    if (lower.contains('email not confirmed')) return 'Please open the confirmation email first, then sign in.';
+    if (lower.contains('already registered')) return 'This email already has an account. Use Sign in instead.';
+    if (lower.contains('password should be')) return 'Please use a password with at least 6 characters.';
+    if (lower.contains('rate limit')) return 'Too many emails were sent. Please wait a few minutes and try again.';
+    if (lower.contains('failed to fetch') || lower.contains('socketexception')) {
+      return 'Could not reach the sync service. Check your internet connection.';
+    }
+    return text;
+  }
 
   Future<void> signOut() => _client.auth.signOut();
 

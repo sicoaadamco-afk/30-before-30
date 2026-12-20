@@ -15,11 +15,20 @@ class SupabaseCloudStore implements CloudStore {
   SupabaseCloudStore(this._client, this._userId);
 
   static const table = 'docs';
+
+  /// Every collection is stored as `t30/<name>`, so other apps that share
+  /// the same Supabase project and table never mix with this one.
+  static const prefix = 't30/';
   static const _metaCollection = '_meta';
   static const _pageSize = 500;
 
   final SupabaseClient _client;
   final String _userId;
+
+  @override
+  String get identity => 'supabase:$prefix$_userId';
+
+  String _c(String collection) => '$prefix$collection';
   RealtimeChannel? _channel;
   final Map<String, List<void Function(List<CloudChange>)>> _watchers = {};
 
@@ -31,7 +40,7 @@ class SupabaseCloudStore implements CloudStore {
           .from(table)
           .select('id, data')
           .eq('user_id', _userId)
-          .eq('collection', collection)
+          .eq('collection', _c(collection))
           .order('id')
           .range(from, from + _pageSize - 1);
       for (final r in rows) {
@@ -45,7 +54,7 @@ class SupabaseCloudStore implements CloudStore {
   @override
   Future<void> put(String collection, String id, Map<String, Object?> data) => _client.from(table).upsert({
     'user_id': _userId,
-    'collection': collection,
+    'collection': _c(collection),
     'id': id,
     'data': data,
     'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -53,7 +62,7 @@ class SupabaseCloudStore implements CloudStore {
 
   @override
   Future<void> remove(String collection, String id) =>
-      _client.from(table).delete().eq('user_id', _userId).eq('collection', collection).eq('id', id);
+      _client.from(table).delete().eq('user_id', _userId).eq('collection', _c(collection)).eq('id', id);
 
   @override
   Future<Map<String, Object?>?> getMeta() async {
@@ -61,7 +70,7 @@ class SupabaseCloudStore implements CloudStore {
         .from(table)
         .select('data')
         .eq('user_id', _userId)
-        .eq('collection', _metaCollection)
+        .eq('collection', _c(_metaCollection))
         .eq('id', 'meta')
         .maybeSingle();
     return (row?['data'] as Map?)?.cast<String, Object?>();
@@ -90,9 +99,10 @@ class SupabaseCloudStore implements CloudStore {
     final record = removed ? payload.oldRecord : payload.newRecord;
     // Delete events are not filtered by the server, so check the owner here.
     if (record['user_id'] != null && record['user_id'] != _userId) return;
-    final collection = record['collection'] as String?;
+    final stored = record['collection'] as String?;
     final id = record['id'] as String?;
-    if (collection == null || id == null) return;
+    if (stored == null || id == null || !stored.startsWith(prefix)) return;
+    final collection = stored.substring(prefix.length);
     final change = CloudChange(
       id: id,
       removed: removed,

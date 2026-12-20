@@ -24,15 +24,19 @@ Future<CloudStore?> connectCloudStore() async {
   if (bridge == null) return null;
   try {
     final id = (await bridge.init().toDart)?.toDart;
-    return id == null ? null : _WebCloudStore(bridge);
+    return id == null ? null : _WebCloudStore(bridge, id);
   } catch (_) {
     return null;
   }
 }
 
 class _WebCloudStore implements CloudStore {
-  _WebCloudStore(this._b);
+  _WebCloudStore(this._b, this._viewer);
   final _Bridge _b;
+  final String _viewer;
+
+  @override
+  String get identity => 'claude:$_viewer';
 
   @override
   Future<List<CloudDoc>> list(String collection) async {
