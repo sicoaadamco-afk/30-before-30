@@ -103,29 +103,51 @@ class StartupProblemApp extends StatelessWidget {
   const StartupProblemApp({super.key, required this.details});
   final String details;
 
+  /// The browser refuses this site access to its saved data, which happens
+  /// when cookies and site data are blocked for it. The data is still there.
+  bool get storageBlocked {
+    final d = details.toLowerCase();
+    return d.contains('denied permission') || d.contains('securityerror') || d.contains('access is denied');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final steps = storageBlocked
+        ? const [
+            'Your browser is blocking this app from opening its saved data. Your entries are still on this device: '
+                'do not clear site data or uninstall the app.',
+            'Open the browser you installed the app from (for example Edge or Chrome) and go to its Settings.',
+            'Find Cookies (or "Cookies and site data") and make sure cookies are allowed, not "Block all cookies".',
+            'Under Site permissions (or Site settings), check that sicoaadamco-afk.github.io is not blocked, '
+                'and that "Clear cookies and site data when you close" is off for it.',
+            'Close this app fully and open it again.',
+          ]
+        : const ['Your entries have not been deleted. Please close the app fully and open it again.'];
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         backgroundColor: const Color(0xFFF6F1E8),
         body: SafeArea(
           child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      '30 Before 30 could not open',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                    Text(
+                      storageBlocked ? 'Your browser is blocking your saved entries' : '30 Before 30 could not open',
+                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 12),
-                    const Text('Your entries have not been deleted. Please close the app fully and open it again.'),
-                    const SizedBox(height: 16),
+                    for (var i = 0; i < steps.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(storageBlocked && i > 0 ? '$i. ${steps[i]}' : steps[i]),
+                      ),
+                    const SizedBox(height: 8),
                     SelectableText('Details: $details', style: const TextStyle(fontSize: 13, color: Color(0xFF6B6459))),
                   ],
                 ),
