@@ -12,3 +12,11 @@ void setUpDatabaseFactory() {
 }
 
 String? debugInitialRoute() => Platform.environment['T30_INITIAL_ROUTE'];
+
+void useDatabaseWithoutWorker() {}
+
+void reportStartupStep(String step) {}
+
+void reportStartupDone() {}
+
+void reportStartupWarning(String message) {}

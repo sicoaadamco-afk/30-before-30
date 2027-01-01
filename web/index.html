@@ -44,6 +44,59 @@
   <title>30 Before 30</title>
   <meta name="theme-color" content="#7D8F69">
   <link rel="manifest" href="manifest.json">
+  <style>
+    #t30-boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#F6F1E8;color:#3B352C;font:16px/1.5 system-ui,sans-serif;padding:24px;text-align:center}
+    #t30-boot .box{max-width:440px}
+    #t30-boot h1{font:600 22px/1.2 Georgia,serif;margin:0 0 8px}
+    #t30-boot p{margin:6px 0;color:#6B6459}
+    #t30-boot pre{white-space:pre-wrap;text-align:left;font-size:12px;background:#EDE6D8;padding:10px;border-radius:8px;max-height:40vh;overflow:auto}
+    #t30-boot button{font:inherit;padding:12px 18px;border-radius:24px;border:0;background:#7D8F69;color:#fff;margin:8px 4px}
+  </style>
+  <script>
+    // Start-up watchdog: instead of a blank page, say what is happening and,
+    // if the app has not opened after a while, show what went wrong.
+    (function () {
+      var log = [], step = 'loading the app';
+      function note(m) { log.push(new Date().toISOString().slice(11, 19) + ' ' + m); }
+      window.addEventListener('error', function (e) { note('error: ' + (e.message || e.type) + (e.filename ? ' @ ' + e.filename.split('/').pop() : '')); }, true);
+      window.addEventListener('unhandledrejection', function (e) { note('rejected: ' + (e.reason && (e.reason.message || e.reason)) ); });
+      window.t30StartupStep = function (s) { step = s; note('step: ' + s); var el = document.getElementById('t30-step'); if (el) el.textContent = s + '…'; };
+      window.t30StartupDone = function () { done = true; var b = document.getElementById('t30-boot'); if (b) b.remove(); };
+      var done = false;
+      window.t30StartupWarning = function (m) {
+        var w = document.createElement('div');
+        w.setAttribute('style', 'position:fixed;left:12px;right:12px;top:12px;z-index:9;background:#3B352C;color:#fff;padding:12px 14px;border-radius:12px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.2)');
+        w.textContent = m + ' (tap to close)';
+        w.onclick = function () { w.remove(); };
+        document.body.appendChild(w);
+      };
+      function env() {
+        var gl = 'no'; try { var c = document.createElement('canvas'); gl = c.getContext('webgl2') ? 'webgl2' : (c.getContext('webgl') ? 'webgl1' : 'no'); } catch (e) {}
+        return ['browser: ' + navigator.userAgent, 'webassembly: ' + (typeof WebAssembly), 'webgl: ' + gl,
+          'sharedworker: ' + (typeof SharedWorker), 'indexeddb: ' + (typeof indexedDB), 'serviceworker: ' + ('serviceWorker' in navigator && !!navigator.serviceWorker.controller)].join('\n');
+      }
+      window.t30Repair = function () {
+        // Clears only the offline app cache; saved entries (IndexedDB, localStorage) are kept.
+        var jobs = [];
+        if ('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+      };
+      document.addEventListener('DOMContentLoaded', function () {
+        var d = document.createElement('div'); d.id = 't30-boot';
+        d.innerHTML = '<div class="box"><h1>30 Before 30</h1><p id="t30-step">Opening your journal…</p></div>';
+        document.body.appendChild(d);
+        setTimeout(function () {
+          if (done) return;
+          var box = d.querySelector('.box');
+          box.innerHTML = '<h1>This is taking too long</h1><p>Your entries are safe. Tap <b>Repair and reload</b>: it clears only the app\'s offline copy, never your journal.</p>' +
+            '<button onclick="t30Repair()">Repair and reload</button><button onclick="location.reload()">Just reload</button>' +
+            '<p>If it still will not open, send a screenshot of this:</p><pre id="t30-log"></pre>';
+          document.getElementById('t30-log').textContent = 'stuck at: ' + step + '\n' + log.join('\n') + '\n' + env();
+        }, 30000);
+      });
+    })();
+  </script>
 </head>
 <body>
   <!--
